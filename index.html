@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Dizz Baked Goods — Secure, live 2026 Order &amp; Transaction Recap portal connected to Google Sheets." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#FAF6F0" />
+  <title>Dizz Baked Goods — 2026 Order &amp; Transaction Recap</title>
+  <link rel="icon" type="image/jpeg" href="assets/emblem.jpg" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+  <!-- AUTHENTICATION GATE (Shown until signed in against Apps Script API) -->
+  <div id="authGate" class="auth-gate">
+    <main class="bakery-card-warm auth-card" aria-labelledby="authHeading">
+      <img
+        src="assets/emblem.jpg"
+        alt="Dizz Baked Goods Emblem"
+        width="72"
+        height="72"
+        class="auth-emblem"
+      />
+
+      <div>
+        <h1 id="authHeading" class="auth-title">Dizz Baked Goods</h1>
+        <p class="auth-subtitle">2026 Order &amp; Transaction Recap &bull; Restricted Team Portal</p>
+      </div>
+
+      <div id="endpointStatusBadge" class="endpoint-badge" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="endpointStatusText">Checking Google Apps Script connection&hellip;</span>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <div class="field-group">
+          <label for="loginPasscode" class="field-label">Team or Owner Passcode</label>
+          <div class="input-with-action">
+            <input
+              id="loginPasscode"
+              type="password"
+              autocomplete="current-password"
+              required
+              placeholder="Enter staff or owner passcode"
+              class="input-control"
+              aria-describedby="loginError authSecurityNote"
+            />
+            <button
+              id="btnToggleLoginPass"
+              type="button"
+              class="input-action-btn"
+              aria-label="Show passcode"
+              aria-pressed="false"
+            >
+              <i data-lucide="eye" width="16" height="16" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <details id="apiUrlDetails" class="endpoint-details">
+          <summary>
+            <span>Google Apps Script Endpoint</span>
+            <span class="text-muted" id="apiUrlSummaryHint">Preconfigured</span>
+          </summary>
+          <div class="field-group">
+            <label for="loginApiUrl" class="field-label">Apps Script Web App URL</label>
+            <input
+              id="loginApiUrl"
+              type="url"
+              required
+              placeholder="https://script.google.com/macros/s/.../exec"
+              class="input-control"
+            />
+          </div>
+        </details>
+
+        <p id="loginError" class="form-error" role="alert" aria-live="assertive"></p>
+
+        <button id="btnLoginSubmit" type="submit" class="btn btn-espresso btn-block">
+          <i data-lucide="log-in" width="16" height="16" aria-hidden="true"></i>
+          <span id="btnLoginLabel">Sign In &amp; Sync Live Sheet</span>
+        </button>
+      </form>
+
+      <p id="authSecurityNote" class="auth-footnote">
+        No spreadsheet data or passcodes are stored in this site. Access is verified server-side against your restricted Google Sheet via Google Apps Script.
+      </p>
+    </main>
+  </div>
+
+  <!-- MAIN APP SHELL (Hidden until authenticated) -->
+  <div id="appShell" class="app-shell" hidden>
+    <header class="app-header">
+      <div class="container">
+        <div class="header-top">
+          <div class="brand-wrap">
+            <img
+              src="assets/emblem.jpg"
+              alt="Dizz Baked Goods Emblem"
+              width="40"
+              height="40"
+              class="brand-emblem"
+            />
+            <div class="brand-text">
+              <div class="brand-title-row">
+                <h1 class="brand-heading">Dizz Baked Goods</h1>
+                <span id="roleBadge" class="role-badge">Staff</span>
+              </div>
+              <p class="brand-subtitle">2026 Order &amp; Transaction Recap</p>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <div class="sync-pill" role="status" aria-live="polite">
+              <span id="syncDot" class="status-dot" aria-hidden="true"></span>
+              <span id="syncText">Live</span>
+            </div>
+
+            <a
+              id="btnOpenSheet"
+              href="https://docs.google.com/spreadsheets/d/1l8BGnfMupoCBG64rZSpZDCHsBgOlIKFO10f-7BG8kUg/edit"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-secondary btn-sm-icon"
+              aria-label="Open Google Sheet in new tab"
+              title="Open Google Sheet"
+            >
+              <i data-lucide="external-link" width="15" height="15" aria-hidden="true"></i>
+              <span class="hide-on-mobile">Sheet</span>
+            </a>
+
+            <button
+              id="btnSyncSheet"
+              type="button"
+              class="btn btn-secondary btn-sm-icon"
+              aria-label="Sync live data from Google Sheet"
+              title="Sync live sheet"
+            >
+              <i data-lucide="refresh-cw" width="15" height="15" id="syncIcon" aria-hidden="true"></i>
+              <span class="hide-on-mobile">Sync</span>
+            </button>
+
+            <button id="btnNewOrder" type="button" class="btn btn-primary">
+              <i data-lucide="plus" width="16" height="16" aria-hidden="true"></i>
+              <span>New Order</span>
+            </button>
+
+            <button
+              id="btnLogout"
+              type="button"
+              class="btn btn-secondary btn-icon"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <i data-lucide="log-out" width="16" height="16" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <nav class="primary-nav custom-scroll" aria-label="Portal sections" role="tablist">
+          <button
+            type="button"
+            id="tab-overview"
+            role="tab"
+            aria-selected="true"
+            aria-controls="view-overview"
+            data-tab="overview"
+            class="nav-pill active"
+          >
+            <i data-lucide="layout-dashboard" width="15" height="15" aria-hidden="true"></i>
+            <span>Overview</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-orders"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-orders"
+            data-tab="orders"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="clipboard-list" width="15" height="15" aria-hidden="true"></i>
+            <span>Daily Orders</span>
+            <span id="navOrdersBadge" class="nav-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-direct"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-direct"
+            data-tab="direct"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="receipt" width="15" height="15" aria-hidden="true"></i>
+            <span>Direct Invoices</span>
+            <span id="navDirectBadge" class="nav-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-catalog"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-catalog"
+            data-tab="catalog"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="book-open" width="15" height="15" aria-hidden="true"></i>
+            <span>Catalog &amp; Pricing</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-vault"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-vault"
+            data-tab="vault"
+            tabindex="-1"
+            class="nav-pill is-vault-tab"
+          >
+            <i data-lucide="lock" width="15" height="15" id="navVaultIcon" aria-hidden="true"></i>
+            <span>Owner Vault</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="mainContent" class="main-content" tabindex="-1">
+      <div class="container">
+        <!-- OVERVIEW -->
+        <section
+          id="view-overview"
+          role="tabpanel"
+          aria-labelledby="tab-overview"
+          class="view-section view-enter"
+        >
+          <div class="bakery-card-warm hero-banner">
+            <div>
+              <h2 class="section-title">Order &amp; Transaction Overview</h2>
+              <p class="section-desc">
+                Live read from your restricted Google Sheet. Blank template rows and not-ready orders (Customer Type &lsquo;-&rsquo; or blank) are skipped; formula or lookup issues are badged automatically.
+              </p>
+            </div>
+            <button id="btnViewAlertsQuick" type="button" class="btn btn-amber">
+              <i data-lucide="alert-triangle" width="16" height="16" aria-hidden="true"></i>
+              <span id="overviewAlertSummary">0 Alerts</span>
+            </button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="bakery-card kpi-card">
+              <span class="kpi-label">Daily Orders Sales</span>
+              <p id="kpiTotalSales" class="kpi-value tabular-nums">Rp 0</p>
+              <span id="kpiOrderCountSub" class="kpi-sub">0 valid order rows</span>
+            </div>
+            <div class="bakery-card kpi-card">
+              <span class="kpi-label">Units Ordered</span>
+              <p id="kpiTotalQty" class="kpi-value tabular-nums">0</p>
+              <span class="kpi-sub">Across all active channels</span>
+            </div>
+            <div class="bakery-card kpi-card">
+              <span class="kpi-label">Direct Invoices</span>
+              <p id="kpiDirectInvoices" class="kpi-value tabular-nums">0 Invoices</p>
+              <span id="kpiDirectTotalSub" class="kpi-sub">From Direct Order tab</span>
+            </div>
+            <div class="bakery-card kpi-card">
+              <span class="kpi-label">Sheet Lookup Alerts</span>
+              <p id="kpiAlertCount" class="kpi-value is-amber tabular-nums">0</p>
+              <span class="kpi-sub">Missing SKU, price, or formula error</span>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <article class="bakery-card chart-card">
+              <h3 class="chart-title">Monthly Order Sales Trend</h3>
+              <div class="chart-canvas-wrap">
+                <canvas
+                  id="chartMonthlySales"
+                  role="img"
+                  aria-label="Bar chart of monthly order sales in Indonesian Rupiah"
+                ></canvas>
+              </div>
+              <p id="chartMonthlySummary" class="sr-only">No monthly sales data loaded yet.</p>
+            </article>
+
+            <article class="bakery-card chart-card">
+              <h3 class="chart-title">Sales by Channel</h3>
+              <div class="chart-canvas-wrap">
+                <canvas
+                  id="chartChannelShare"
+                  role="img"
+                  aria-label="Doughnut chart showing sales distribution by channel"
+                ></canvas>
+              </div>
+              <p id="chartChannelSummary" class="sr-only">No channel sales data loaded yet.</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- DAILY ORDERS -->
+        <section
+          id="view-orders"
+          role="tabpanel"
+          aria-labelledby="tab-orders"
+          class="view-section view-enter"
+          hidden
+        >
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Daily Orders</h2>
+              <p class="section-desc">Filtered live rows from Daily Orders (ignoring blank and &lsquo;-&rsquo; Customer Type rows).</p>
+            </div>
+            <p id="ordersResultSummary" class="text-muted" aria-live="polite">Showing 0 orders</p>
+          </div>
+
+          <div class="bakery-card filter-bar is-4col">
+            <div class="field-group">
+              <label for="orderSearch" class="field-label">Search Orders</label>
+              <input
+                id="orderSearch"
+                type="search"
+                placeholder="Customer, variant, SKU, notes&hellip;"
+                class="input-control"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="filterChannel" class="field-label">Channel</label>
+              <select id="filterChannel" class="input-control">
+                <option value="">All Channels</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="filterCustomerType" class="field-label">Customer Type</label>
+              <select id="filterCustomerType" class="input-control">
+                <option value="">All Customer Types</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="filterAlert" class="field-label">Alert Status</label>
+              <select id="filterAlert" class="input-control">
+                <option value="">All Rows</option>
+                <option value="critical">Critical Alerts Only</option>
+                <option value="any">Any Alert</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bakery-card table-card">
+            <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Daily orders table">
+              <table class="data-table">
+                <caption class="sr-only">Daily orders synced from Google Sheet</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Row</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Variant</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col" class="text-right">Qty</th>
+                    <th scope="col" class="text-right">Total</th>
+                    <th scope="col">Alerts / Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+
+            <div id="ordersPagination" class="pagination-bar">
+              <span id="ordersPageInfo">Page 1 of 1</span>
+              <div class="pagination-controls">
+                <button id="btnOrdersPrev" type="button" class="btn btn-secondary">Previous</button>
+                <button id="btnOrdersNext" type="button" class="btn btn-secondary">Next</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- DIRECT INVOICES -->
+        <section
+          id="view-direct"
+          role="tabpanel"
+          aria-labelledby="tab-direct"
+          class="view-section view-enter"
+          hidden
+        >
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Direct Order Invoices</h2>
+              <p class="section-desc">Grouped invoice records from the Direct Order sheet tab.</p>
+            </div>
+            <p id="directResultSummary" class="text-muted" aria-live="polite">Showing 0 invoices</p>
+          </div>
+
+          <div class="bakery-card filter-bar is-2col">
+            <div class="field-group">
+              <label for="directSearch" class="field-label">Search Invoices</label>
+              <input
+                id="directSearch"
+                type="search"
+                placeholder="Invoice #, customer, product&hellip;"
+                class="input-control"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="filterDirectStatus" class="field-label">Status</label>
+              <select id="filterDirectStatus" class="input-control">
+                <option value="">All Statuses</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bakery-card table-card">
+            <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Direct order invoices table">
+              <table class="data-table">
+                <caption class="sr-only">Direct order invoices grouped by invoice number</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Invoice #</th>
+                    <th scope="col">Invoice Date</th>
+                    <th scope="col">Due Date</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Items</th>
+                    <th scope="col" class="text-right">Grand Total</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="directTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- CATALOG & PRICING -->
+        <section
+          id="view-catalog"
+          role="tabpanel"
+          aria-labelledby="tab-catalog"
+          class="view-section view-enter"
+          hidden
+        >
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title">Master Data &amp; Pricing Catalog</h2>
+              <p class="section-desc">Reference SKUs, direct prices, and reseller prices from Master Data.</p>
+            </div>
+            <p id="catalogResultSummary" class="text-muted" aria-live="polite">Showing 0 items</p>
+          </div>
+
+          <div class="bakery-card filter-bar is-2col">
+            <div class="field-group">
+              <label for="catalogSearch" class="field-label">Search Catalog</label>
+              <input
+                id="catalogSearch"
+                type="search"
+                placeholder="SKU, product line, variant, notes&hellip;"
+                class="input-control"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="filterCatalogChannel" class="field-label">Channel</label>
+              <select id="filterCatalogChannel" class="input-control">
+                <option value="">All Channels</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bakery-card table-card">
+            <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Master pricing catalog table">
+              <table class="data-table">
+                <caption class="sr-only">Master Data SKU and pricing catalog</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Channel</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Product Line</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Item Variant</th>
+                    <th scope="col" class="text-right">Direct Price</th>
+                    <th scope="col" class="text-right">Reseller Price</th>
+                    <th scope="col">Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="catalogTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- OWNER VAULT (Server-verified) -->
+        <section
+          id="view-vault"
+          role="tabpanel"
+          aria-labelledby="tab-vault"
+          class="view-section view-enter"
+          hidden
+        >
+          <div id="vaultLockedBox" class="bakery-card-warm vault-lock-card">
+            <h2 class="section-title">Owner Vault</h2>
+            <p class="auth-subtitle">
+              Investor profit sharing and 3-year projections are fetched from the server only after verifying your Owner Passcode.
+            </p>
+
+            <button id="btnVaultQuickUnlock" type="button" class="btn btn-primary btn-block" hidden>
+              <i data-lucide="unlock" width="16" height="16" aria-hidden="true"></i>
+              <span>Unlock with Signed-In Owner Session</span>
+            </button>
+
+            <form id="vaultUnlockForm" class="auth-form">
+              <div class="field-group">
+                <label for="vaultOwnerPass" class="field-label">Owner Passcode</label>
+                <div class="input-with-action">
+                  <input
+                    id="vaultOwnerPass"
+                    type="password"
+                    autocomplete="off"
+                    required
+                    placeholder="Enter Owner Passcode"
+                    class="input-control"
+                    aria-describedby="vaultError"
+                  />
+                  <button
+                    id="btnToggleVaultPass"
+                    type="button"
+                    class="input-action-btn"
+                    aria-label="Show owner passcode"
+                    aria-pressed="false"
+                  >
+                    <i data-lucide="eye" width="16" height="16" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <p id="vaultError" class="form-error" role="alert" aria-live="assertive"></p>
+              <button id="btnVaultSubmit" type="submit" class="btn btn-espresso btn-block">
+                <i data-lucide="shield-check" width="16" height="16" aria-hidden="true"></i>
+                <span>Unlock Owner Vault</span>
+              </button>
+            </form>
+          </div>
+
+          <div id="vaultContent" class="vault-content" hidden>
+            <div class="section-header-row">
+              <div>
+                <h2 class="section-title">Revenue Recap &amp; 3-Year Projections</h2>
+                <p class="section-desc">Server-verified financial overview, investor split, and multi-year forecast.</p>
+              </div>
+              <button id="btnLockVault" type="button" class="btn btn-danger-soft">
+                <i data-lucide="lock" width="15" height="15" aria-hidden="true"></i>
+                <span>Lock Vault</span>
+              </button>
+            </div>
+
+            <div id="vaultSummaryGrid" class="kpi-grid"></div>
+
+            <div id="vaultMetaNote" class="vault-meta-note" hidden></div>
+
+            <div class="bakery-card table-card">
+              <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Revenue recap table">
+                <table class="data-table">
+                  <caption class="sr-only">Monthly Revenue Recap and 70/15/15 profit sharing</caption>
+                  <thead id="vaultRecapHead"></thead>
+                  <tbody id="vaultRecapBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <section id="vaultProjectionsSection" class="bakery-card table-card" aria-labelledby="projHeading">
+              <div class="proj-header">
+                <div>
+                  <h3 id="projHeading" class="chart-title">3-Year Business Projections</h3>
+                  <span id="projModalAwal" class="modal-awal-pill">Modal Awal: Rp 35.000.000</span>
+                </div>
+                <div id="projYearSelector" class="proj-year-tabs" role="group" aria-label="Projection year selector"></div>
+              </div>
+
+              <div class="chart-card">
+                <div class="chart-canvas-wrap">
+                  <canvas
+                    id="chartProjection"
+                    role="img"
+                    aria-label="Projected monthly revenue and net profit chart"
+                  ></canvas>
+                </div>
+                <p id="chartProjectionSummary" class="sr-only">No projection data loaded.</p>
+              </div>
+
+              <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Business projection monthly breakdown">
+                <table class="data-table">
+                  <caption class="sr-only">Monthly business projection financial rows</caption>
+                  <thead id="projTableHead"></thead>
+                  <tbody id="projTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="app-footer">
+      <div class="container footer-inner">
+        <span>Dizz Baked Goods &bull; 2026 Order &amp; Transaction Recap</span>
+        <span>Live Google Sheets connection via Apps Script &bull; Zero customer data stored in Git</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MULTI-LINE NEW ORDER MODAL -->
+  <div
+    id="modalNewOrder"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalNewOrderTitle"
+    hidden
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalNewOrderTitle" class="modal-title">Record New Order</h2>
+          <p class="auth-subtitle">Formula cells in Daily Orders are preserved automatically on submit.</p>
+        </div>
+        <button
+          id="btnCloseOrderModal"
+          type="button"
+          class="btn btn-secondary btn-icon"
+          aria-label="Close order modal"
+        >
+          <i data-lucide="x" width="18" height="18" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <form id="newOrderForm">
+        <div class="modal-body custom-scroll">
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="ordDate" class="field-label">Order Date</label>
+              <input id="ordDate" type="date" required class="input-control" />
+            </div>
+            <div class="field-group">
+              <label for="ordDeliveryDate" class="field-label">Delivery Date</label>
+              <input id="ordDeliveryDate" type="date" required class="input-control" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="ordCustomer" class="field-label">Customer Name</label>
+            <input
+              id="ordCustomer"
+              type="text"
+              required
+              placeholder="e.g. Budi Santoso"
+              class="input-control"
+            />
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="ordCustomerType" class="field-label">Customer Type</label>
+              <select id="ordCustomerType" class="input-control">
+                <option value="direct customer">direct customer</option>
+                <option value="Reseller">Reseller</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="ordChannel" class="field-label">Channel</label>
+              <select id="ordChannel" class="input-control"></select>
+            </div>
+          </div>
+
+          <div class="order-items-header">
+            <span class="field-label">Order Line Items</span>
+            <button id="btnAddOrderItem" type="button" class="btn btn-soft">
+              <i data-lucide="plus" width="15" height="15" aria-hidden="true"></i>
+              <span>Add Item</span>
+            </button>
+          </div>
+
+          <div id="orderItemsList" class="order-items-list"></div>
+
+          <div class="order-total-bar">
+            <span class="field-label">Order Grand Total</span>
+            <strong id="orderGrandTotal" class="kpi-value tabular-nums" aria-live="polite">Rp 0</strong>
+          </div>
+
+          <div class="field-group">
+            <label for="ordNotes" class="field-label">Notes / Delivery</label>
+            <input
+              id="ordNotes"
+              type="text"
+              placeholder="Optional delivery time, courier, or bonus note"
+              class="input-control"
+            />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btnCopyWhatsApp" type="button" class="btn btn-soft">
+            <i data-lucide="copy" width="15" height="15" aria-hidden="true"></i>
+            <span>Copy WhatsApp Summary</span>
+          </button>
+
+          <div class="modal-footer-right">
+            <button id="btnCancelOrder" type="button" class="btn btn-secondary">Cancel</button>
+            <button id="btnSubmitOrder" type="submit" class="btn btn-primary">
+              <i data-lucide="send" width="15" height="15" aria-hidden="true"></i>
+              <span>Submit to Sheet</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

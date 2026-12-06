@@ -1,0 +1,11 @@
+# Never commit local secrets or spreadsheet exports
+.env
+.env.local
+*.xlsx
+*.csv
+*.json
+!package.json
+.DS_Store
+Thumbs.db
+node_modules/
+dist/
