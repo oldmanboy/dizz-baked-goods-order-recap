@@ -96,9 +96,16 @@ function refreshIcons() {
   }
 }
 
+function isElementVisible(el) {
+  return Boolean(el && el.offsetParent !== null);
+}
+
 function toast(msg, type = 'info') {
   const box = document.getElementById('toastContainer');
   if (!box) return;
+  while (box.children.length >= 2) {
+    box.firstElementChild.remove();
+  }
   const el = document.createElement('div');
   el.className = `toast-item${type === 'error' ? ' is-error' : ''}`;
   el.setAttribute('role', type === 'error' ? 'alert' : 'status');
@@ -309,8 +316,47 @@ function renderOverview() {
       : 'No monthly sales data available.';
   }
 
+  // Sales by Channel summary
+  const cMap = {};
+  orders.forEach(o => {
+    const c = o.channel || 'Other';
+    cMap[c] = (cMap[c] || 0) + parseNum(o.totalSales);
+  });
+  const channelLabels = Object.keys(cMap).sort((a, b) => cMap[b] - cMap[a]);
+  const channelValues = channelLabels.map(k => cMap[k]);
+  const totalChannelSales = channelValues.reduce((acc, v) => acc + v, 0);
+
+  const channelSummaryEl = document.getElementById('chartChannelSummary');
+  if (channelSummaryEl) {
+    channelSummaryEl.textContent = channelLabels.length
+      ? 'Channel sales breakdown: ' + channelLabels.map((l, i) => {
+          const pct = totalChannelSales ? ((channelValues[i] / totalChannelSales) * 100).toFixed(1) : '0.0';
+          return `${l}: ${formatIDR(channelValues[i])} (${pct}%)`;
+        }).join('; ')
+      : 'No channel sales data available.';
+  }
+
+  renderOverviewCharts();
+}
+
+function renderOverviewCharts() {
+  if (typeof window.Chart === 'undefined') return;
+  const orders = state.dailyOrders;
+
+  const distinctYears = [...new Set(orders.map(o => String(o.year || '').trim()).filter(Boolean))];
+  const includeYearInLabel = distinctYears.length > 1;
+  const mMap = {};
+  orders.forEach(o => {
+    const m = String(o.month || 'Other').trim();
+    const y = String(o.year || '').trim();
+    const key = includeYearInLabel && y ? `${y} ${m}` : m;
+    mMap[key] = (mMap[key] || 0) + parseNum(o.totalSales);
+  });
+  const monthLabels = sortMonthKeys(Object.keys(mMap));
+  const monthValues = monthLabels.map(k => mMap[k]);
+
   const monthlyCanvas = document.getElementById('chartMonthlySales');
-  if (monthlyCanvas && typeof window.Chart !== 'undefined') {
+  if (isElementVisible(monthlyCanvas)) {
     if (state.charts.monthly) state.charts.monthly.destroy();
     state.charts.monthly = new window.Chart(monthlyCanvas, {
       type: 'bar',
@@ -353,7 +399,6 @@ function renderOverview() {
     });
   }
 
-  // Sales by Channel Doughnut
   const cMap = {};
   orders.forEach(o => {
     const c = o.channel || 'Other';
@@ -363,18 +408,8 @@ function renderOverview() {
   const channelValues = channelLabels.map(k => cMap[k]);
   const totalChannelSales = channelValues.reduce((acc, v) => acc + v, 0);
 
-  const channelSummaryEl = document.getElementById('chartChannelSummary');
-  if (channelSummaryEl) {
-    channelSummaryEl.textContent = channelLabels.length
-      ? 'Channel sales breakdown: ' + channelLabels.map((l, i) => {
-          const pct = totalChannelSales ? ((channelValues[i] / totalChannelSales) * 100).toFixed(1) : '0.0';
-          return `${l}: ${formatIDR(channelValues[i])} (${pct}%)`;
-        }).join('; ')
-      : 'No channel sales data available.';
-  }
-
   const channelCanvas = document.getElementById('chartChannelShare');
-  if (channelCanvas && typeof window.Chart !== 'undefined') {
+  if (isElementVisible(channelCanvas)) {
     if (state.charts.channel) state.charts.channel.destroy();
     state.charts.channel = new window.Chart(channelCanvas, {
       type: 'doughnut',
@@ -584,7 +619,15 @@ function renderVault() {
   if (lockedBox) lockedBox.hidden = !locked;
   if (contentBox) contentBox.hidden = locked;
   if (quickUnlockBtn) quickUnlockBtn.hidden = !(locked && state.role === 'owner');
-  if (navVaultIcon) navVaultIcon.setAttribute('data-lucide', locked ? 'lock' : 'unlock');
+  if (navVaultIcon) {
+    const freshIcon = document.createElement('i');
+    freshIcon.id = 'navVaultIcon';
+    freshIcon.setAttribute('data-lucide', locked ? 'lock' : 'unlock');
+    freshIcon.setAttribute('width', '15');
+    freshIcon.setAttribute('height', '15');
+    freshIcon.setAttribute('aria-hidden', 'true');
+    navVaultIcon.replaceWith(freshIcon);
+  }
 
   if (locked) {
     if (state.charts.projection) {
@@ -764,9 +807,11 @@ function renderProjections() {
   }
 
   const projCanvas = document.getElementById('chartProjection');
-  if (projCanvas && typeof window.Chart !== 'undefined') {
-    if (state.charts.projection) state.charts.projection.destroy();
+  if (projCanvas) {
     projCanvas.setAttribute('aria-label', `${yr.label} projected monthly revenue and net profit chart`);
+  }
+  if (isElementVisible(projCanvas) && typeof window.Chart !== 'undefined') {
+    if (state.charts.projection) state.charts.projection.destroy();
     state.charts.projection = new window.Chart(projCanvas, {
       type: 'bar',
       data: {
@@ -870,6 +915,12 @@ function switchTab(tab, focusTab = false) {
     btn.setAttribute('tabindex', active ? '0' : '-1');
     if (active && focusTab) btn.focus();
   });
+
+  if (tab === 'overview') {
+    renderOverviewCharts();
+  } else if (tab === 'vault' && state.vault) {
+    renderProjections();
+  }
 }
 
 // =============================================================================
@@ -1133,8 +1184,7 @@ function setupPasswordToggle(buttonId, inputId, labelText) {
     input.type = reveal ? 'text' : 'password';
     btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
     btn.setAttribute('aria-label', reveal ? `Hide ${labelText}` : `Show ${labelText}`);
-    const icon = btn.querySelector('i');
-    if (icon) icon.setAttribute('data-lucide', reveal ? 'eye-off' : 'eye');
+    btn.innerHTML = `<i data-lucide="${reveal ? 'eye-off' : 'eye'}" width="16" height="16" aria-hidden="true"></i>`;
     refreshIcons();
   });
 }
