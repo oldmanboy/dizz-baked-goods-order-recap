@@ -391,13 +391,14 @@ button:disabled {
 }
 
 .auth-emblem {
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   margin: 0 auto;
+  padding: 0.25rem;
   border-radius: 9999px;
-  object-fit: cover;
+  object-fit: contain;
   border: 2px solid var(--oat-dark);
-  background-color: var(--oat);
+  background-color: var(--white);
   box-shadow: var(--shadow-sm);
 }
 
@@ -527,12 +528,13 @@ button:disabled {
 }
 
 .brand-emblem {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
   border-radius: 50%;
-  object-fit: cover;
+  object-fit: contain;
   border: 1px solid var(--oat-dark);
-  background-color: var(--oat);
+  background-color: var(--white);
   flex-shrink: 0;
 }
 
