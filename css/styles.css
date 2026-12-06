@@ -792,12 +792,22 @@ button:disabled {
   font-weight: 700;
 }
 
+.chart-subtitle {
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--muted-cocoa);
+}
+
 .chart-canvas-wrap {
   position: relative;
   height: 18rem;
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+
+.chart-canvas-wrap.is-tall {
+  height: 20rem;
 }
 
 /* Filters & Toolbar */
@@ -975,6 +985,77 @@ button:disabled {
   gap: 1.25rem;
 }
 
+.vault-hero-banner {
+  padding: 1.25rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.vault-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sage);
+}
+
+.vault-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vault-subtab-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.vault-subtab {
+  min-height: 38px;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--oat-border);
+  background-color: var(--white);
+  color: var(--cocoa);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.vault-subtab:not(.active):hover {
+  background-color: var(--oat);
+  color: var(--espresso);
+}
+
+.vault-subtab.active {
+  background-color: var(--espresso);
+  color: var(--cream);
+  border-color: var(--espresso);
+}
+
+.vault-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.data-table tbody tr.is-parent-row td:first-child {
+  font-weight: 600;
+  color: var(--espresso);
+}
+
+.data-table tbody tr.is-subaccount-row td:first-child {
+  padding-left: 1.5rem;
+  color: var(--muted-cocoa);
+}
+
 .vault-meta-note {
   padding: 0.85rem 1.1rem;
   border-radius: var(--radius-md);
@@ -986,6 +1067,13 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.75rem 1.5rem;
   align-items: center;
+}
+
+.proj-card-head {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
 .proj-header {
@@ -1027,6 +1115,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  margin-top: 0.4rem;
   padding: 0.35rem 0.75rem;
   border-radius: var(--radius-pill);
   background-color: var(--oat);
@@ -1319,7 +1408,9 @@ button:disabled {
     justify-content: space-between;
   }
 
-  .hero-banner {
+  .hero-banner,
+  .vault-hero-banner,
+  .proj-card-head {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;

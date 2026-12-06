@@ -140,26 +140,66 @@ function readOwnerVault_(ss) {
   var revRows = [];
   var revMeta = {};
   if (revSheet) {
-    var v = revSheet.getRange(1, 1, Math.min(20, revSheet.getLastRow()), 16).getValues();
+    var rowCount = Math.min(24, revSheet.getLastRow());
+    var v = rowCount > 0 ? revSheet.getRange(1, 1, rowCount, 16).getValues() : [];
+    var headerRow = v[1] || [];
+    var hasNov = /^nov/i.test(String(headerRow[9] || '').trim());
+    var offset = hasNov ? 1 : 0;
+    var inv1Col = 12 + offset;
+    var inv2Col = 13 + offset;
+
+    var prorateLabel = '';
+    var prorateRate = '';
+    var prorateEffective = '';
+    var prorateDays = '';
+    var prorateProfit = null;
+    for (var pr = 12; pr < v.length; pr++) {
+      var cellVal = v[pr] ? v[pr][inv2Col] : '';
+      var cellStr = String(cellVal === null || cellVal === undefined ? '' : cellVal).trim();
+      if (!cellStr) continue;
+      if (/^pro-?rate\s+investor/i.test(cellStr)) {
+        prorateLabel = cellStr;
+        prorateRate = v[pr + 1] ? String(v[pr + 1][inv2Col] || '').trim() : '';
+        prorateEffective = v[pr + 2] ? String(v[pr + 2][inv2Col] || '').trim() : '';
+        prorateDays = v[pr + 3] ? String(v[pr + 3][inv2Col] || '').trim() : '';
+        prorateProfit = v[pr + 5] ? v[pr + 5][inv2Col] : null;
+        break;
+      }
+    }
+
+    var netMarginVal = null;
+    if (v[14] && v[14][10 + offset] !== '' && v[14][10 + offset] !== null) {
+      netMarginVal = v[14][10 + offset];
+    } else if (v[11] && v[11][10] !== '' && v[11][10] !== null) {
+      netMarginVal = v[11][10];
+    }
+
     revMeta = {
-      investor1Name: String(v[0][12] || 'Investor 1'),
-      investor2Name: String(v[0][13] || 'Investor 2'),
-      netMarginRatio: v[11] ? v[11][10] : null,
-      prorateLabel: v[13] ? String(v[13][13] || '') : '',
-      prorateRate: v[14] ? String(v[14][13] || '') : '',
-      prorateEffective: v[15] ? String(v[15][13] || '') : '',
-      prorateDays: v[16] ? String(v[16][13] || '') : '',
-      prorateProfit: v[18] ? v[18][13] : null
+      investor1Name: String((v[0] && v[0][inv1Col]) || 'Investor 1').trim(),
+      investor2Name: String((v[0] && v[0][inv2Col]) || 'Investor 2').trim(),
+      netMarginRatio: netMarginVal,
+      prorateLabel: prorateLabel,
+      prorateRate: prorateRate,
+      prorateEffective: prorateEffective,
+      prorateDays: prorateDays,
+      prorateProfit: prorateProfit
     };
-    for (var r = 2; r <= 10 && r < v.length; r++) {
+
+    for (var r = 2; r <= 15 && r < v.length; r++) {
       if (!v[r][1]) continue;
+      var rowType = String(v[r][1]).trim();
       revRows.push({
-        type: String(v[r][1]).trim(),
+        type: rowType,
         apr: v[r][2], may: v[r][3], jun: v[r][4], jul: v[r][5],
         aug: v[r][6], sep: v[r][7], oct: v[r][8],
-        octCost: v[r][9], netProfit: v[r][10],
-        owner70: v[r][11], investor1_15: v[r][12], investor2_15: v[r][13]
+        nov: hasNov ? v[r][9] : '',
+        octCost: v[r][9 + offset],
+        netProfit: v[r][10 + offset],
+        owner70: v[r][11 + offset],
+        investor1_15: v[r][12 + offset],
+        investor2_15: v[r][13 + offset]
       });
+      if (rowType.toUpperCase() === 'TOTAL') break;
     }
   }
 
@@ -187,7 +227,7 @@ function readOwnerVault_(ss) {
     });
   }
 
-  return { revenueRecap: revRows, revenueMeta: revMeta, projections: projections };
+  return { schemaVersion: 2, revenueRecap: revRows, revenueMeta: revMeta, projections: projections };
 }
 
 function doGet(e) {

@@ -558,59 +558,113 @@
           </div>
 
           <div id="vaultContent" class="vault-content" hidden>
-            <div class="section-header-row">
+            <div class="bakery-card-warm vault-hero-banner">
               <div>
-                <h2 class="section-title">Revenue Recap &amp; 3-Year Projections</h2>
-                <p class="section-desc">Server-verified financial overview, investor split, and multi-year forecast.</p>
-              </div>
-              <button id="btnLockVault" type="button" class="btn btn-danger-soft">
-                <i data-lucide="lock" width="15" height="15" aria-hidden="true"></i>
-                <span>Lock Vault</span>
-              </button>
-            </div>
-
-            <div id="vaultSummaryGrid" class="kpi-grid"></div>
-
-            <div id="vaultMetaNote" class="vault-meta-note" hidden></div>
-
-            <div class="bakery-card table-card">
-              <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Revenue recap table">
-                <table class="data-table">
-                  <caption class="sr-only">Monthly Revenue Recap and 70/15/15 profit sharing</caption>
-                  <thead id="vaultRecapHead"></thead>
-                  <tbody id="vaultRecapBody"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <section id="vaultProjectionsSection" class="bakery-card table-card" aria-labelledby="projHeading">
-              <div class="proj-header">
-                <div>
-                  <h3 id="projHeading" class="chart-title">3-Year Business Projections</h3>
-                  <span id="projModalAwal" class="modal-awal-pill">Modal Awal: Rp 35.000.000</span>
+                <div class="vault-eyebrow">
+                  <i data-lucide="unlock" width="14" height="14" aria-hidden="true"></i>
+                  <span>Owner Vault Unlocked</span>
                 </div>
-                <div id="projYearSelector" class="proj-year-tabs" role="group" aria-label="Projection year selector"></div>
+                <h2 class="section-title">Investor Profit Sharing &amp; Business Projections</h2>
               </div>
 
-              <div class="chart-card">
-                <div class="chart-canvas-wrap">
+              <div class="vault-hero-actions">
+                <div class="vault-subtab-group" role="tablist" aria-label="Owner Vault views">
+                  <button
+                    type="button"
+                    id="btnVaultTabRecap"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="vaultRecapView"
+                    data-vault-subtab="recap"
+                    class="vault-subtab active"
+                  >Revenue Recap</button>
+                  <button
+                    type="button"
+                    id="btnVaultTabProjection"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="vaultProjectionView"
+                    data-vault-subtab="projection"
+                    tabindex="-1"
+                    class="vault-subtab"
+                  >3-Year Projection</button>
+                </div>
+
+                <button id="btnLockVault" type="button" class="btn btn-danger-soft">
+                  <i data-lucide="lock" width="15" height="15" aria-hidden="true"></i>
+                  <span>Lock Now</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 1: REVENUE RECAP -->
+            <div id="vaultRecapView" role="tabpanel" aria-labelledby="btnVaultTabRecap" class="vault-subpanel">
+              <div id="vaultSummaryGrid" class="kpi-grid"></div>
+
+              <div id="vaultMetaNote" class="vault-meta-note" hidden></div>
+
+              <article id="vaultGrowthCard" class="bakery-card chart-card">
+                <div>
+                  <h3 id="vaultGrowthTitle" class="chart-title">Monthly Revenue Growth (Apr &ndash; Oct)</h3>
+                  <p class="chart-subtitle">Normalized from Revenue Recap tab for charting (raw sheet values shown in table below)</p>
+                </div>
+                <div class="chart-canvas-wrap is-tall">
                   <canvas
-                    id="chartProjection"
+                    id="chartVaultGrowth"
                     role="img"
-                    aria-label="Projected monthly revenue and net profit chart"
+                    aria-label="Monthly revenue growth chart comparing B2B/Reseller, Direct, and Total Revenue"
                   ></canvas>
                 </div>
-                <p id="chartProjectionSummary" class="sr-only">No projection data loaded.</p>
-              </div>
+                <p id="chartVaultGrowthSummary" class="sr-only">No monthly revenue recap chart data loaded.</p>
+              </article>
 
-              <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Business projection monthly breakdown">
-                <table class="data-table">
-                  <caption class="sr-only">Monthly business projection financial rows</caption>
-                  <thead id="projTableHead"></thead>
-                  <tbody id="projTableBody"></tbody>
-                </table>
+              <div class="bakery-card table-card">
+                <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Revenue recap table">
+                  <table class="data-table">
+                    <caption class="sr-only">Monthly Revenue Recap and 70/15/15 profit sharing</caption>
+                    <thead id="vaultRecapHead"></thead>
+                    <tbody id="vaultRecapBody"></tbody>
+                  </table>
+                </div>
               </div>
-            </section>
+            </div>
+
+            <!-- SUB-TAB 2: 3-YEAR PROJECTION -->
+            <div id="vaultProjectionView" role="tabpanel" aria-labelledby="btnVaultTabProjection" class="vault-subpanel" hidden>
+              <section id="vaultProjectionsSection" class="vault-subpanel" aria-labelledby="projHeading">
+                <div class="bakery-card proj-card-head">
+                  <div>
+                    <h3 id="projHeading" class="chart-title">3-Year Business Projections</h3>
+                    <span id="projModalAwal" class="modal-awal-pill">Modal Awal: Rp 35.000.000</span>
+                  </div>
+                  <div id="projYearSelector" class="proj-year-tabs" role="group" aria-label="Projection year selector"></div>
+                </div>
+
+                <div id="projSummaryGrid" class="kpi-grid"></div>
+
+                <article class="bakery-card chart-card">
+                  <h4 class="chart-title">Monthly Projected Omzet vs. Net Profit</h4>
+                  <div class="chart-canvas-wrap is-tall">
+                    <canvas
+                      id="chartProjection"
+                      role="img"
+                      aria-label="Projected monthly revenue and net profit chart"
+                    ></canvas>
+                  </div>
+                  <p id="chartProjectionSummary" class="sr-only">No projection data loaded.</p>
+                </article>
+
+                <div class="bakery-card table-card">
+                  <div class="table-scroll custom-scroll" tabindex="0" role="region" aria-label="Business projection monthly breakdown">
+                    <table class="data-table">
+                      <caption class="sr-only">Monthly business projection financial rows</caption>
+                      <thead id="projTableHead"></thead>
+                      <tbody id="projTableBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
         </section>
       </div>
