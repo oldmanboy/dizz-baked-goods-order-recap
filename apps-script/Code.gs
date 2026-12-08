@@ -139,12 +139,14 @@ function readOwnerVault_(ss) {
   var revSheet = ss.getSheetByName('Revenue Recap');
   var revRows = [];
   var revMeta = {};
+  var monthlyBreakdowns = {};
   if (revSheet) {
-    var rowCount = Math.min(24, revSheet.getLastRow());
-    var v = rowCount > 0 ? revSheet.getRange(1, 1, rowCount, 16).getValues() : [];
+    var rowCount = Math.min(34, revSheet.getLastRow());
+    var v = rowCount > 0 ? revSheet.getRange(1, 1, rowCount, 17).getValues() : [];
     var headerRow = v[1] || [];
     var hasNov = /^nov/i.test(String(headerRow[9] || '').trim());
-    var offset = hasNov ? 1 : 0;
+    var hasDec = hasNov && /^dec/i.test(String(headerRow[10] || '').trim());
+    var offset = (hasNov ? 1 : 0) + (hasDec ? 1 : 0);
     var inv1Col = 12 + offset;
     var inv2Col = 13 + offset;
 
@@ -193,6 +195,7 @@ function readOwnerVault_(ss) {
         apr: v[r][2], may: v[r][3], jun: v[r][4], jul: v[r][5],
         aug: v[r][6], sep: v[r][7], oct: v[r][8],
         nov: hasNov ? v[r][9] : '',
+        dec: hasDec ? v[r][10] : '',
         octCost: v[r][9 + offset],
         netProfit: v[r][10 + offset],
         owner70: v[r][11 + offset],
@@ -200,6 +203,31 @@ function readOwnerVault_(ss) {
         investor2_15: v[r][13 + offset]
       });
       if (rowType.toUpperCase() === 'TOTAL') break;
+    }
+
+    // Parse explicit secondary breakdown tables (e.g., November 2026 Cost & Net Profit Breakdown)
+    for (var br = 15; br < v.length; br++) {
+      if (String(v[br][6] || '').trim().toLowerCase() === 'type of customer') {
+        var bMonthKey = String(v[br][7] || '').trim().toLowerCase().slice(0, 3);
+        if (bMonthKey) {
+          var bRows = [];
+          for (var j = br + 1; j < v.length; j++) {
+            var bType = String(v[j][6] || '').trim();
+            if (!bType) break;
+            bRows.push({
+              type: bType,
+              revenue: v[j][7],
+              cost: v[j][8],
+              netProfit: v[j][9],
+              owner70: v[j][10],
+              investor1_15: v[j][11],
+              investor2_15: v[j][12]
+            });
+            if (bType.toUpperCase() === 'TOTAL') break;
+          }
+          if (bRows.length) monthlyBreakdowns[bMonthKey] = bRows;
+        }
+      }
     }
   }
 
@@ -227,7 +255,13 @@ function readOwnerVault_(ss) {
     });
   }
 
-  return { schemaVersion: 2, revenueRecap: revRows, revenueMeta: revMeta, projections: projections };
+  return {
+    schemaVersion: 2,
+    revenueRecap: revRows,
+    revenueMeta: revMeta,
+    monthlyBreakdowns: monthlyBreakdowns,
+    projections: projections
+  };
 }
 
 function doGet(e) {

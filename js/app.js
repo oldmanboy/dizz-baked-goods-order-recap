@@ -19,12 +19,25 @@ const MONTH_ORDER = {
 
 const ORDERS_PAGE_SIZE = 50;
 
+const VAULT_MONTHS = [
+  { key: 'apr', short: 'Apr', full: 'April' },
+  { key: 'may', short: 'May', full: 'May' },
+  { key: 'jun', short: 'Jun', full: 'June' },
+  { key: 'jul', short: 'Jul', full: 'July' },
+  { key: 'aug', short: 'Aug', full: 'August' },
+  { key: 'sep', short: 'Sep', full: 'September' },
+  { key: 'oct', short: 'Oct', full: 'October' },
+  { key: 'nov', short: 'Nov', full: 'November' },
+  { key: 'dec', short: 'Dec', full: 'December' }
+];
+
 const state = {
   apiUrl: '',
   passcode: '',
   role: 'staff',
   activeTab: 'overview',
   vaultSubTab: 'recap',
+  selectedVaultMonth: null,
   ordersPage: 1,
   selectedProjYearIdx: 0,
   dailyOrders: [],
@@ -210,6 +223,7 @@ async function fetchOwnerVault(ownerPass) {
   if (!data.ok) throw new Error(data.error || 'Invalid Owner Passcode');
   state.vault = data.vault || {};
   state.vaultSubTab = 'recap';
+  state.selectedVaultMonth = null;
   state.selectedProjYearIdx = 0;
   renderVault();
   refreshIcons();
@@ -657,6 +671,7 @@ function normalizeVaultData(vault) {
         sep: r.sep,
         oct: r.oct,
         nov: r.octCost,
+        dec: '',
         octCost: r.netProfit,
         netProfit: r.owner70,
         owner70: r.investor1_15,
@@ -676,6 +691,7 @@ function normalizeVaultData(vault) {
       sep: r.sep,
       oct: r.oct,
       nov: r.nov ?? '',
+      dec: r.dec ?? '',
       octCost: r.octCost,
       netProfit: r.netProfit,
       owner70: r.owner70,
@@ -704,6 +720,7 @@ function normalizeVaultData(vault) {
       sep: sumNorm('sep') || '',
       oct: sumRaw('oct') || '',
       nov: sumRaw('nov') || '',
+      dec: sumRaw('dec') || '',
       octCost: sumRaw('octCost'),
       netProfit: sumRaw('netProfit'),
       owner70: sumRaw('owner70'),
@@ -716,7 +733,7 @@ function normalizeVaultData(vault) {
   } else if (!totalRow) {
     totalRow = {
       type: 'TOTAL',
-      apr: 0, may: 0, jun: 0, jul: 0, aug: 0, sep: 0, oct: 0, nov: 0,
+      apr: 0, may: 0, jun: 0, jul: 0, aug: 0, sep: 0, oct: 0, nov: 0, dec: 0,
       octCost: 0, netProfit: 0, owner70: 0, investor1_15: 0, investor2_15: 0,
       isTotal: true, isParent: false
     };
@@ -743,7 +760,147 @@ function normalizeVaultData(vault) {
     prorateProfit: hasValidProrateLabel ? rawMeta.prorateProfit : null
   };
 
-  return { rows, totalRow, meta: cleanMeta, isShiftedV1 };
+  const monthlyBreakdowns = (vault && vault.monthlyBreakdowns && typeof vault.monthlyBreakdowns === 'object')
+    ? vault.monthlyBreakdowns
+    : {};
+
+  return { rows, totalRow, meta: cleanMeta, monthlyBreakdowns, isShiftedV1 };
+}
+
+function getVaultActiveMonths(norm) {
+  const rows = norm?.rows || [];
+  const active = VAULT_MONTHS.filter(m =>
+    rows.some(r => {
+      const val = r[m.key];
+      return val !== null && val !== undefined && String(val).trim() !== '' && String(val).trim() !== '-';
+    })
+  );
+  return active.length ? active : VAULT_MONTHS.slice(0, 7);
+}
+
+function computeRowMonthMetrics(row, monthKey, norm) {
+  if (!row) {
+    return { hasValue: false, revenue: 0, cost: 0, netProfit: 0, owner70: 0, investor1_15: 0, investor2_15: 0, isEstimated: false };
+  }
+
+  // 1. October uses explicit sheet recap breakdown columns directly
+  if (monthKey === 'oct') {
+    const rev = normalizeChartRp(row.oct);
+    const hasCostOrProfit = (row.octCost !== '' && row.octCost !== '-' && row.octCost !== null && row.octCost !== undefined) ||
+      (row.netProfit !== '' && row.netProfit !== '-' && row.netProfit !== null && row.netProfit !== undefined);
+    if (hasCostOrProfit) {
+      return {
+        hasValue: rev > 0 || parseNum(row.octCost) > 0 || parseNum(row.netProfit) > 0,
+        revenue: rev,
+        cost: parseNum(row.octCost),
+        netProfit: parseNum(row.netProfit),
+        owner70: parseNum(row.owner70),
+        investor1_15: parseNum(row.investor1_15),
+        investor2_15: parseNum(row.investor2_15),
+        isEstimated: false
+      };
+    }
+  }
+
+  // 2. Explicit sheet breakdown table (e.g., November Cost & Net Profit Breakdown from Code.gs v2)
+  const explicitList = norm?.monthlyBreakdowns?.[monthKey];
+  if (Array.isArray(explicitList) && explicitList.length) {
+    const targetName = String(row.type || '').trim().toLowerCase();
+    const match = explicitList.find(item => String(item.type || '').trim().toLowerCase() === targetName);
+    if (match) {
+      const rev = normalizeChartRp(match.revenue);
+      const cost = parseNum(match.cost);
+      const netProfit = parseNum(match.netProfit);
+      return {
+        hasValue: rev > 0 || cost > 0 || netProfit > 0,
+        revenue: rev,
+        cost,
+        netProfit,
+        owner70: parseNum(match.owner70),
+        investor1_15: parseNum(match.investor1_15),
+        investor2_15: parseNum(match.investor2_15),
+        isEstimated: false
+      };
+    }
+  }
+
+  // 3. Total row: sum top-level parent channels (Direct, B2B, Event/Bazar) to avoid double-counting B2B sub-accounts
+  if (row.isTotal) {
+    const allRows = norm?.rows || [];
+    const sumSource = allRows.some(r => r.isParent)
+      ? allRows.filter(r => r.isParent)
+      : allRows.filter(r => !r.isTotal);
+
+    let revenue = 0;
+    let cost = 0;
+    let netProfit = 0;
+    let owner70 = 0;
+    let investor1_15 = 0;
+    let investor2_15 = 0;
+
+    sumSource.forEach(src => {
+      const m = computeRowMonthMetrics(src, monthKey, norm);
+      revenue += m.revenue;
+      cost += m.cost;
+      netProfit += m.netProfit;
+      owner70 += m.owner70;
+      investor1_15 += m.investor1_15;
+      investor2_15 += m.investor2_15;
+    });
+
+    const explicitTotalRev = normalizeChartRp(row[monthKey]);
+    if (explicitTotalRev > revenue) {
+      revenue = explicitTotalRev;
+    }
+
+    return {
+      hasValue: revenue > 0 || cost > 0 || netProfit > 0,
+      revenue,
+      cost,
+      netProfit,
+      owner70,
+      investor1_15,
+      investor2_15,
+      isEstimated: monthKey !== 'oct' && monthKey !== 'nov'
+    };
+  }
+
+  // 4. Individual channel/reseller row calculation using sheet rules (Direct/Event 40% cost, B2B/Resellers 60% cost)
+  const rawVal = row[monthKey];
+  if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '' || String(rawVal).trim() === '-') {
+    return { hasValue: false, revenue: 0, cost: 0, netProfit: 0, owner70: 0, investor1_15: 0, investor2_15: 0, isEstimated: false };
+  }
+
+  const rev = normalizeChartRp(rawVal);
+  if (rev <= 0) {
+    return { hasValue: false, revenue: 0, cost: 0, netProfit: 0, owner70: 0, investor1_15: 0, investor2_15: 0, isEstimated: false };
+  }
+
+  const costRate = (/^direct$/i.test(row.type) || /^event\/?bazar/i.test(row.type)) ? 0.40 : 0.60;
+  const cost = Math.round(rev * costRate);
+  const netProfit = rev - cost;
+  const owner70 = Math.round(netProfit * 0.70);
+  const investor1_15 = Math.round(netProfit * 0.15);
+  const investor2_15 = Math.round(netProfit * 0.15);
+
+  return {
+    hasValue: true,
+    revenue: rev,
+    cost,
+    netProfit,
+    owner70,
+    investor1_15,
+    investor2_15,
+    isEstimated: monthKey !== 'nov'
+  };
+}
+
+function selectVaultMonth(monthKey) {
+  if (!state.normalizedVault) return;
+  const activeMonths = getVaultActiveMonths(state.normalizedVault);
+  if (!activeMonths.some(m => m.key === monthKey)) return;
+  state.selectedVaultMonth = monthKey;
+  renderVaultRecapForSelectedMonth();
 }
 
 function renderVaultGrowthChart(norm) {
@@ -753,26 +910,16 @@ function renderVaultGrowthChart(norm) {
   const directRow = rows.find(r => /^direct$/i.test(r.type)) || {};
   const b2bRow = rows.find(r => /^b2b/i.test(r.type)) || {};
 
-  const baseMonths = [
-    { key: 'apr', label: 'Apr' },
-    { key: 'may', label: 'May' },
-    { key: 'jun', label: 'Jun' },
-    { key: 'jul', label: 'Jul' },
-    { key: 'aug', label: 'Aug' },
-    { key: 'sep', label: 'Sep' },
-    { key: 'oct', label: 'Oct' }
-  ];
-  const hasNov = parseNum(directRow.nov) > 0 || parseNum(b2bRow.nov) > 0 || parseNum(totalRow.nov) > 0;
-  const chartMonths = hasNov ? [...baseMonths, { key: 'nov', label: 'Nov' }] : baseMonths;
+  const chartMonths = getVaultActiveMonths(norm);
+  const selectedKey = state.selectedVaultMonth || chartMonths[chartMonths.length - 1]?.key;
+  const selectedIdx = Math.max(0, chartMonths.findIndex(m => m.key === selectedKey));
 
   const titleEl = document.getElementById('vaultGrowthTitle');
-  if (titleEl) {
-    titleEl.textContent = hasNov
-      ? 'Monthly Revenue Growth (Apr – Nov)'
-      : 'Monthly Revenue Growth (Apr – Oct)';
+  if (titleEl && chartMonths.length) {
+    titleEl.textContent = `Monthly Revenue Growth (${chartMonths[0].short} – ${chartMonths[chartMonths.length - 1].short})`;
   }
 
-  const labels = chartMonths.map(m => m.label);
+  const labels = chartMonths.map(m => m.short);
   const b2bSeries = chartMonths.map(m => normalizeChartRp(b2bRow[m.key]));
   const directSeries = chartMonths.map(m => normalizeChartRp(directRow[m.key]));
   const totalSeries = chartMonths.map(m => {
@@ -780,18 +927,87 @@ function renderVaultGrowthChart(norm) {
     return tVal || (normalizeChartRp(b2bRow[m.key]) + normalizeChartRp(directRow[m.key]));
   });
 
+  const b2bColors = chartMonths.map((_, idx) => idx === selectedIdx ? '#5C3D2E' : 'rgba(92, 61, 46, 0.42)');
+  const directColors = chartMonths.map((_, idx) => idx === selectedIdx ? '#C47533' : 'rgba(196, 117, 51, 0.46)');
+  const pointRadii = chartMonths.map((_, idx) => idx === selectedIdx ? 7 : 4);
+  const pointBgColors = chartMonths.map((_, idx) => idx === selectedIdx ? '#A35C22' : '#2C1E16');
+  const pointBorderColors = chartMonths.map((_, idx) => idx === selectedIdx ? '#FFFFFF' : '#2C1E16');
+  const pointBorderWidths = chartMonths.map((_, idx) => idx === selectedIdx ? 2.5 : 1);
+
   const summaryEl = document.getElementById('chartVaultGrowthSummary');
   if (summaryEl) {
     summaryEl.textContent = labels.map((lbl, idx) =>
-      `${lbl}: B2B ${formatIDR(b2bSeries[idx])}, Direct ${formatIDR(directSeries[idx])}, Total ${formatIDR(totalSeries[idx])}`
+      `${lbl}${idx === selectedIdx ? ' (selected)' : ''}: B2B ${formatIDR(b2bSeries[idx])}, Direct ${formatIDR(directSeries[idx])}, Total ${formatIDR(totalSeries[idx])}`
     ).join('; ');
   }
 
   const growthCanvas = document.getElementById('chartVaultGrowth');
   if (!isElementVisible(growthCanvas) || typeof window.Chart === 'undefined') return;
 
-  if (state.charts.vaultGrowth) state.charts.vaultGrowth.destroy();
-  state.charts.vaultGrowth = new window.Chart(growthCanvas, {
+  growthCanvas.onclick = (e) => {
+    const currentChart = state.charts.vaultGrowth;
+    if (!currentChart) return;
+    const months = currentChart._vaultChartMonths || [];
+    if (!months.length) return;
+    const rect = growthCanvas.getBoundingClientRect();
+    const canvasX = e.clientX - rect.left;
+    const canvasY = e.clientY - rect.top;
+    const xScale = currentChart.scales && currentChart.scales.x;
+    const area = currentChart.chartArea;
+    if (!xScale || !area) return;
+    if (canvasX < xScale.left || canvasX > xScale.right || canvasY < area.top || canvasY > xScale.bottom) {
+      return;
+    }
+    let idx = -1;
+    const pts = currentChart.getElementsAtEventForMode(e, 'index', { intersect: false }, true);
+    if (pts && pts.length) {
+      idx = pts[0].index;
+    } else {
+      const rawVal = xScale.getValueForPixel(canvasX);
+      if (Number.isFinite(rawVal)) {
+        idx = Math.max(0, Math.min(months.length - 1, Math.round(rawVal)));
+      }
+    }
+    if (idx >= 0 && months[idx]) {
+      selectVaultMonth(months[idx].key);
+    }
+  };
+
+  growthCanvas.onmousemove = (e) => {
+    const currentChart = state.charts.vaultGrowth;
+    const xScale = currentChart && currentChart.scales && currentChart.scales.x;
+    const area = currentChart && currentChart.chartArea;
+    if (!xScale || !area) return;
+    const rect = growthCanvas.getBoundingClientRect();
+    const canvasX = e.clientX - rect.left;
+    const canvasY = e.clientY - rect.top;
+    const inInteractiveArea =
+      canvasX >= xScale.left && canvasX <= xScale.right &&
+      canvasY >= area.top && canvasY <= xScale.bottom;
+    growthCanvas.style.cursor = inInteractiveArea ? 'pointer' : 'default';
+  };
+
+  const existing = state.charts.vaultGrowth;
+  if (existing && existing.data && existing.data.labels.length === labels.length) {
+    existing.data.labels = labels;
+    existing.data.datasets[0].data = b2bSeries;
+    existing.data.datasets[0].backgroundColor = b2bColors;
+    existing.data.datasets[1].data = directSeries;
+    existing.data.datasets[1].backgroundColor = directColors;
+    existing.data.datasets[2].data = totalSeries;
+    existing.data.datasets[2].pointRadius = pointRadii;
+    existing.data.datasets[2].pointBackgroundColor = pointBgColors;
+    existing.data.datasets[2].pointBorderColor = pointBorderColors;
+    existing.data.datasets[2].pointBorderWidth = pointBorderWidths;
+    existing._vaultChartMonths = chartMonths;
+    existing._vaultSelectedIdx = selectedIdx;
+    existing.update('none');
+    return;
+  }
+
+  if (existing) existing.destroy();
+
+  const chart = new window.Chart(growthCanvas, {
     type: 'bar',
     data: {
       labels,
@@ -799,7 +1015,7 @@ function renderVaultGrowthChart(norm) {
         {
           label: 'B2B / Reseller',
           data: b2bSeries,
-          backgroundColor: '#5C3D2E',
+          backgroundColor: b2bColors,
           hoverBackgroundColor: '#472E22',
           borderRadius: 6,
           order: 2
@@ -807,7 +1023,7 @@ function renderVaultGrowthChart(norm) {
         {
           label: 'Direct',
           data: directSeries,
-          backgroundColor: '#C47533',
+          backgroundColor: directColors,
           hoverBackgroundColor: '#A35C22',
           borderRadius: 6,
           order: 2
@@ -819,9 +1035,11 @@ function renderVaultGrowthChart(norm) {
           borderColor: '#2C1E16',
           backgroundColor: '#2C1E16',
           borderWidth: 2.5,
-          pointRadius: 4.5,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#2C1E16',
+          pointRadius: pointRadii,
+          pointHoverRadius: 7,
+          pointBackgroundColor: pointBgColors,
+          pointBorderColor: pointBorderColors,
+          pointBorderWidth: pointBorderWidths,
           tension: 0.32,
           fill: false,
           order: 1
@@ -853,12 +1071,215 @@ function renderVaultGrowthChart(norm) {
           grid: { color: '#EFE6D8' }
         },
         x: {
-          ticks: { color: '#5C3D2E' },
+          ticks: {
+            color: ctx => {
+              const sel = (ctx && ctx.chart && typeof ctx.chart._vaultSelectedIdx === 'number')
+                ? ctx.chart._vaultSelectedIdx
+                : selectedIdx;
+              return ctx.index === sel ? '#2C1E16' : '#7A6254';
+            },
+            font: ctx => {
+              const sel = (ctx && ctx.chart && typeof ctx.chart._vaultSelectedIdx === 'number')
+                ? ctx.chart._vaultSelectedIdx
+                : selectedIdx;
+              return {
+                weight: ctx.index === sel ? '700' : '500',
+                size: ctx.index === sel ? 13 : 12
+              };
+            }
+          },
           grid: { display: false }
         }
       }
     }
   });
+  chart._vaultChartMonths = chartMonths;
+  chart._vaultSelectedIdx = selectedIdx;
+  state.charts.vaultGrowth = chart;
+}
+
+function renderVaultRecapForSelectedMonth() {
+  const norm = state.normalizedVault;
+  if (!norm) return;
+
+  const { rows, totalRow: tot, meta } = norm;
+  const inv1Label = meta.investor1Name || 'Investor 1';
+  const inv2Label = meta.investor2Name || 'Investor 2';
+  const activeMonths = getVaultActiveMonths(norm);
+
+  if (!state.selectedVaultMonth || !activeMonths.some(m => m.key === state.selectedVaultMonth)) {
+    const withRevenue = activeMonths.filter(m => normalizeChartRp(tot[m.key]) > 0);
+    const defaultM = withRevenue.length ? withRevenue[withRevenue.length - 1] : activeMonths[activeMonths.length - 1];
+    state.selectedVaultMonth = defaultM ? defaultM.key : 'oct';
+  }
+
+  const selectedKey = state.selectedVaultMonth;
+  const selectedIdx = activeMonths.findIndex(m => m.key === selectedKey);
+  const mDef = activeMonths[selectedIdx] || VAULT_MONTHS[6];
+
+  // 1. Month selector radio pills
+  const selectorEl = document.getElementById('vaultMonthSelector');
+  if (selectorEl) {
+    selectorEl.innerHTML = activeMonths.map(m => {
+      const isActive = m.key === selectedKey;
+      return `<button
+        type="button"
+        role="radio"
+        aria-checked="${isActive ? 'true' : 'false'}"
+        tabindex="${isActive ? '0' : '-1'}"
+        data-vault-month="${esc(m.key)}"
+        class="month-pill-btn${isActive ? ' active' : ''}"
+      >${esc(m.short)}</button>`;
+    }).join('');
+
+    const pillBtns = Array.from(selectorEl.querySelectorAll('[data-vault-month]'));
+    pillBtns.forEach((btn, idx) => {
+      btn.addEventListener('click', () => selectVaultMonth(btn.dataset.vaultMonth));
+      btn.addEventListener('keydown', e => {
+        let nextIdx = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % pillBtns.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + pillBtns.length) % pillBtns.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = pillBtns.length - 1;
+        if (nextIdx !== null) {
+          e.preventDefault();
+          const targetKey = pillBtns[nextIdx].dataset.vaultMonth;
+          selectVaultMonth(targetKey);
+          const freshBtn = selectorEl.querySelector(`[data-vault-month="${targetKey}"]`);
+          if (freshBtn) freshBtn.focus();
+        }
+      });
+    });
+  }
+
+  // 2. Dynamic KPI Cards for selected month
+  const totM = computeRowMonthMetrics(tot, selectedKey, norm);
+  let netMarginPct = totM.revenue > 0 ? (totM.netProfit / totM.revenue) * 100 : 0;
+  if (selectedKey === 'oct' && !netMarginPct && meta.netMarginRatio !== null && meta.netMarginRatio !== undefined && meta.netMarginRatio !== '') {
+    const ratioNum = Number(meta.netMarginRatio);
+    if (Number.isFinite(ratioNum)) {
+      netMarginPct = ratioNum <= 1 ? ratioNum * 100 : ratioNum;
+    }
+  }
+
+  let momHtml = '';
+  if (selectedIdx > 0) {
+    const prevDef = activeMonths[selectedIdx - 1];
+    const prevM = computeRowMonthMetrics(tot, prevDef.key, norm);
+    if (prevM.revenue > 0 && totM.revenue > 0) {
+      const pct = ((totM.revenue - prevM.revenue) / prevM.revenue) * 100;
+      const cls = pct >= 0 ? 'mom-up' : 'mom-down';
+      const sign = pct >= 0 ? '+' : '';
+      momHtml = ` <span class="${cls}">• ${sign}${pct.toFixed(1)}% vs ${esc(prevDef.short)}</span>`;
+    }
+  }
+
+  const invPrimaryText = totM.investor1_15 === totM.investor2_15
+    ? `${formatIDR(totM.investor1_15)} each`
+    : `${formatIDR(totM.investor1_15)} / ${formatIDR(totM.investor2_15)}`;
+  const prorateSuffix = selectedKey === 'oct' && meta.prorateProfit !== null && meta.prorateProfit !== undefined && meta.prorateProfit !== ''
+    ? ` • Prorate: ${formatIDR(parseNum(meta.prorateProfit))}`
+    : '';
+  const marginNote = totM.isEstimated ? ' • 40%/60% model' : '';
+
+  document.getElementById('vaultSummaryGrid').innerHTML = `
+    <div class="bakery-card kpi-card">
+      <span class="kpi-label">${esc(mDef.short)} Gross Revenue</span>
+      <p class="kpi-value tabular-nums">${formatIDR(totM.revenue)}</p>
+      <span class="kpi-sub">${esc(mDef.short)} Cost: ${formatIDR(totM.cost)}${momHtml}</span>
+    </div>
+    <div class="bakery-card kpi-card">
+      <span class="kpi-label">${esc(mDef.short)} Net Profit</span>
+      <p class="kpi-value is-sage tabular-nums">${formatIDR(totM.netProfit)}</p>
+      <span class="kpi-sub">Net Margin: ${netMarginPct.toFixed(2)}%${esc(marginNote)}</span>
+    </div>
+    <div class="bakery-card kpi-card">
+      <span class="kpi-label">Owner Share (70%)</span>
+      <p class="kpi-value is-caramel tabular-nums">${formatIDR(totM.owner70)}</p>
+      <span class="kpi-sub">From ${esc(mDef.full)} net profit</span>
+    </div>
+    <div class="bakery-card kpi-card">
+      <span class="kpi-label">Investor Split (15% each)</span>
+      <p class="kpi-value tabular-nums">${esc(invPrimaryText)}</p>
+      <span class="kpi-sub">${esc(inv1Label)} (15%) &amp; ${esc(inv2Label)} (15%)${esc(prorateSuffix)}</span>
+    </div>`;
+
+  // 3. Optional October Prorate note
+  const metaParts = [];
+  if (selectedKey === 'oct' && meta.prorateLabel) {
+    const bits = [meta.prorateLabel, meta.prorateRate, meta.prorateEffective, meta.prorateDays].filter(Boolean).map(esc);
+    const profitStr = meta.prorateProfit !== null && meta.prorateProfit !== undefined && meta.prorateProfit !== ''
+      ? ` &rarr; <strong>${formatIDR(parseNum(meta.prorateProfit))}</strong>`
+      : '';
+    metaParts.push(`<span>${bits.join(' &bull; ')}${profitStr}</span>`);
+  }
+  const metaBox = document.getElementById('vaultMetaNote');
+  if (metaBox) {
+    if (metaParts.length) {
+      metaBox.innerHTML = metaParts.join('');
+      metaBox.hidden = false;
+    } else {
+      metaBox.hidden = true;
+    }
+  }
+
+  // 4. Dynamic Revenue Recap Table with clickable month column headers
+  const headEl = document.getElementById('vaultRecapHead');
+  headEl.innerHTML = `
+    <tr>
+      <th scope="col">Customer Type</th>
+      ${activeMonths.map(m => {
+        const isSel = m.key === selectedKey;
+        return `<th scope="col" class="text-right">
+          <button
+            type="button"
+            class="th-month-btn${isSel ? ' active' : ''}"
+            data-select-month="${esc(m.key)}"
+            aria-pressed="${isSel ? 'true' : 'false'}"
+            title="Show ${esc(m.full)} KPIs & breakdown"
+          >${esc(m.short)}</button>
+        </th>`;
+      }).join('')}
+      <th scope="col" class="text-right">${esc(mDef.short)} Cost</th>
+      <th scope="col" class="text-right">${esc(mDef.short)} Net Profit</th>
+      <th scope="col" class="text-right">Owner 70%</th>
+      <th scope="col" class="text-right">${esc(inv1Label)} (15%)</th>
+      <th scope="col" class="text-right">${esc(inv2Label)} (15%)</th>
+    </tr>`;
+
+  headEl.querySelectorAll('[data-select-month]').forEach(btn => {
+    btn.addEventListener('click', () => selectVaultMonth(btn.dataset.selectMonth));
+  });
+
+  if (!rows.length) {
+    document.getElementById('vaultRecapBody').innerHTML =
+      `<tr><td colspan="${activeMonths.length + 6}" class="empty-cell">No Revenue Recap rows returned.</td></tr>`;
+  } else {
+    document.getElementById('vaultRecapBody').innerHTML = rows.map(r => {
+      const rowCls = r.isTotal
+        ? 'is-total-row'
+        : (r.isParent ? 'is-parent-row' : 'is-subaccount-row');
+      const rm = computeRowMonthMetrics(r, selectedKey, norm);
+      const showBreakdown = rm.hasValue;
+      return `<tr class="${rowCls}">
+        <td>${esc(r.type)}</td>
+        ${activeMonths.map(m => {
+          const selCls = m.key === selectedKey ? ' is-selected-month-col' : '';
+          return `<td class="text-right tabular-nums whitespace-nowrap${selCls}">${formatVaultCell(r[m.key])}</td>`;
+        }).join('')}
+        <td class="text-right tabular-nums whitespace-nowrap">${showBreakdown ? formatIDR(rm.cost) : '—'}</td>
+        <td class="text-right tabular-nums whitespace-nowrap text-sage">${showBreakdown ? formatIDR(rm.netProfit) : '—'}</td>
+        <td class="text-right tabular-nums whitespace-nowrap text-caramel">${showBreakdown ? formatIDR(rm.owner70) : '—'}</td>
+        <td class="text-right tabular-nums whitespace-nowrap">${showBreakdown ? formatIDR(rm.investor1_15) : '—'}</td>
+        <td class="text-right tabular-nums whitespace-nowrap">${showBreakdown ? formatIDR(rm.investor2_15) : '—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // 5. Update chart active highlight
+  if (state.vaultSubTab === 'recap') {
+    renderVaultGrowthChart(norm);
+  }
 }
 
 function switchVaultSubTab(subTab, focusTab = false) {
@@ -907,6 +1328,7 @@ function renderVault() {
 
   if (locked) {
     state.normalizedVault = null;
+    state.selectedVaultMonth = null;
     if (state.charts.vaultGrowth) {
       state.charts.vaultGrowth.destroy();
       state.charts.vaultGrowth = null;
@@ -918,131 +1340,8 @@ function renderVault() {
     return;
   }
 
-  const norm = normalizeVaultData(state.vault);
-  state.normalizedVault = norm;
-  const { rows, totalRow: tot, meta } = norm;
-  const inv1Label = meta.investor1Name || 'Investor 1';
-  const inv2Label = meta.investor2Name || 'Investor 2';
-
-  const octRev = parseNum(tot.oct);
-  const novRev = parseNum(tot.nov);
-  const octCost = parseNum(tot.octCost);
-  const netProfit = parseNum(tot.netProfit);
-  const owner70 = parseNum(tot.owner70);
-  const inv1 = parseNum(tot.investor1_15);
-  const inv2 = parseNum(tot.investor2_15);
-
-  let netMarginPct = octRev > 0 ? (netProfit / octRev) * 100 : 0;
-  if (!netMarginPct && meta.netMarginRatio !== null && meta.netMarginRatio !== undefined && meta.netMarginRatio !== '') {
-    const ratioNum = Number(meta.netMarginRatio);
-    if (Number.isFinite(ratioNum)) {
-      netMarginPct = ratioNum <= 1 ? ratioNum * 100 : ratioNum;
-    }
-  }
-
-  const invPrimaryText = inv1 === inv2
-    ? `${formatIDR(inv1)} each`
-    : `${formatIDR(inv1)} / ${formatIDR(inv2)}`;
-  const prorateSuffix = meta.prorateProfit !== null && meta.prorateProfit !== undefined && meta.prorateProfit !== ''
-    ? ` • Prorate: ${formatIDR(parseNum(meta.prorateProfit))}`
-    : '';
-  const octCostSub = novRev > 0
-    ? `Oct Cost: ${formatIDR(octCost)} • Nov: ${formatIDR(novRev)}`
-    : `Oct Cost: ${formatIDR(octCost)}`;
-
-  document.getElementById('vaultSummaryGrid').innerHTML = `
-    <div class="bakery-card kpi-card">
-      <span class="kpi-label">Oct Gross Revenue</span>
-      <p class="kpi-value tabular-nums">${formatIDR(octRev)}</p>
-      <span class="kpi-sub">${esc(octCostSub)}</span>
-    </div>
-    <div class="bakery-card kpi-card">
-      <span class="kpi-label">Oct Net Profit</span>
-      <p class="kpi-value is-sage tabular-nums">${formatIDR(netProfit)}</p>
-      <span class="kpi-sub">Net Margin: ${netMarginPct.toFixed(2)}%</span>
-    </div>
-    <div class="bakery-card kpi-card">
-      <span class="kpi-label">Owner Share (70%)</span>
-      <p class="kpi-value is-caramel tabular-nums">${formatIDR(owner70)}</p>
-      <span class="kpi-sub">From October net profit</span>
-    </div>
-    <div class="bakery-card kpi-card">
-      <span class="kpi-label">Investor Split (15% each)</span>
-      <p class="kpi-value tabular-nums">${esc(invPrimaryText)}</p>
-      <span class="kpi-sub">${esc(inv1Label)} (15%) &amp; ${esc(inv2Label)} (15%)${esc(prorateSuffix)}</span>
-    </div>`;
-
-  // Optional clean Prorate note (only when genuine non-numeric prorate metadata is present)
-  const metaParts = [];
-  if (meta.prorateLabel) {
-    const bits = [meta.prorateLabel, meta.prorateRate, meta.prorateEffective, meta.prorateDays].filter(Boolean).map(esc);
-    const profitStr = meta.prorateProfit !== null && meta.prorateProfit !== undefined && meta.prorateProfit !== ''
-      ? ` &rarr; <strong>${formatIDR(parseNum(meta.prorateProfit))}</strong>`
-      : '';
-    metaParts.push(`<span>${bits.join(' &bull; ')}${profitStr}</span>`);
-  }
-  const metaBox = document.getElementById('vaultMetaNote');
-  if (metaBox) {
-    if (metaParts.length) {
-      metaBox.innerHTML = metaParts.join('');
-      metaBox.hidden = false;
-    } else {
-      metaBox.hidden = true;
-    }
-  }
-
-  const monthDefs = [
-    { key: 'apr', label: 'Apr' },
-    { key: 'may', label: 'May' },
-    { key: 'jun', label: 'Jun' },
-    { key: 'jul', label: 'Jul' },
-    { key: 'aug', label: 'Aug' },
-    { key: 'sep', label: 'Sep' },
-    { key: 'oct', label: 'Oct' },
-    { key: 'nov', label: 'Nov' }
-  ];
-
-  let activeMonths = monthDefs.filter(m =>
-    rows.some(r => {
-      const val = r[m.key];
-      return val !== null && val !== undefined && String(val).trim() !== '' && String(val).trim() !== '-';
-    })
-  );
-  if (!activeMonths.length) {
-    activeMonths = monthDefs.slice(4, 7);
-  }
-
-  document.getElementById('vaultRecapHead').innerHTML = `
-    <tr>
-      <th scope="col">Customer Type</th>
-      ${activeMonths.map(m => `<th scope="col" class="text-right">${esc(m.label)}</th>`).join('')}
-      <th scope="col" class="text-right">Oct Cost</th>
-      <th scope="col" class="text-right">Net Profit</th>
-      <th scope="col" class="text-right">Owner 70%</th>
-      <th scope="col" class="text-right">${esc(inv1Label)} (15%)</th>
-      <th scope="col" class="text-right">${esc(inv2Label)} (15%)</th>
-    </tr>`;
-
-  if (!rows.length) {
-    document.getElementById('vaultRecapBody').innerHTML =
-      `<tr><td colspan="${activeMonths.length + 6}" class="empty-cell">No Revenue Recap rows returned.</td></tr>`;
-  } else {
-    document.getElementById('vaultRecapBody').innerHTML = rows.map(r => {
-      const rowCls = r.isTotal
-        ? 'is-total-row'
-        : (r.isParent ? 'is-parent-row' : 'is-subaccount-row');
-      return `<tr class="${rowCls}">
-        <td>${esc(r.type)}</td>
-        ${activeMonths.map(m => `<td class="text-right tabular-nums whitespace-nowrap">${formatVaultCell(r[m.key])}</td>`).join('')}
-        <td class="text-right tabular-nums whitespace-nowrap">${formatVaultCell(r.octCost)}</td>
-        <td class="text-right tabular-nums whitespace-nowrap text-sage">${formatVaultCell(r.netProfit)}</td>
-        <td class="text-right tabular-nums whitespace-nowrap text-caramel">${formatVaultCell(r.owner70)}</td>
-        <td class="text-right tabular-nums whitespace-nowrap">${formatVaultCell(r.investor1_15)}</td>
-        <td class="text-right tabular-nums whitespace-nowrap">${formatVaultCell(r.investor2_15)}</td>
-      </tr>`;
-    }).join('');
-  }
-
+  state.normalizedVault = normalizeVaultData(state.vault);
+  renderVaultRecapForSelectedMonth();
   switchVaultSubTab(state.vaultSubTab);
 }
 
@@ -1629,6 +1928,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.vault = null;
     state.normalizedVault = null;
     state.vaultSubTab = 'recap';
+    state.selectedVaultMonth = null;
     state.dailyOrders = [];
     state.masterData = [];
     state.directOrders = [];
@@ -1753,6 +2053,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.vault = null;
     state.normalizedVault = null;
     state.vaultSubTab = 'recap';
+    state.selectedVaultMonth = null;
     renderVault();
     refreshIcons();
     toast('Owner Vault locked.');

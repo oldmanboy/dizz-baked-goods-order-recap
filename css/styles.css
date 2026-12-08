@@ -1048,6 +1048,118 @@ button:disabled {
   gap: 1.25rem;
 }
 
+.vault-month-bar {
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+
+.vault-month-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+}
+
+.vault-month-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-cocoa);
+  white-space: nowrap;
+}
+
+.vault-month-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.month-pill-btn {
+  min-height: 34px;
+  padding: 0.32rem 0.78rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--oat-border);
+  background-color: var(--white);
+  color: var(--cocoa);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.month-pill-btn:not(.active):hover {
+  background-color: var(--oat);
+  color: var(--espresso);
+  border-color: var(--caramel);
+}
+
+.month-pill-btn.active {
+  background-color: var(--espresso);
+  color: var(--cream);
+  border-color: var(--espresso);
+  box-shadow: 0 2px 6px rgba(44, 30, 22, 0.2);
+}
+
+.vault-month-hint {
+  font-size: 0.75rem;
+  color: var(--muted-cocoa);
+}
+
+.mom-up {
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.mom-down {
+  color: var(--berry);
+  font-weight: 600;
+}
+
+.th-month-btn {
+  background: transparent;
+  border: none;
+  padding: 0.22rem 0.48rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.th-month-btn:hover {
+  background-color: var(--oat-dark);
+  color: var(--espresso);
+}
+
+.th-month-btn.active {
+  background-color: var(--espresso);
+  color: var(--cream);
+}
+
+.data-table td.is-selected-month-col {
+  background-color: rgba(196, 117, 51, 0.09);
+  font-weight: 600;
+  color: var(--espresso);
+}
+
+.data-table tbody tr.is-total-row td.is-selected-month-col {
+  background-color: rgba(196, 117, 51, 0.18);
+}
+
+#chartVaultGrowth {
+  cursor: pointer;
+}
+
 .data-table tbody tr.is-parent-row td:first-child {
   font-weight: 600;
   color: var(--espresso);

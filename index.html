@@ -599,6 +599,14 @@
 
             <!-- SUB-TAB 1: REVENUE RECAP -->
             <div id="vaultRecapView" role="tabpanel" aria-labelledby="btnVaultTabRecap" class="vault-subpanel">
+              <div class="bakery-card vault-month-bar">
+                <div class="vault-month-left">
+                  <span id="vaultMonthLabel" class="vault-month-label">Showing Month</span>
+                  <div id="vaultMonthSelector" class="vault-month-pills" role="radiogroup" aria-labelledby="vaultMonthLabel"></div>
+                </div>
+                <span id="vaultMonthHint" class="vault-month-hint">Click a month pill, chart bar/label, or table header</span>
+              </div>
+
               <div id="vaultSummaryGrid" class="kpi-grid"></div>
 
               <div id="vaultMetaNote" class="vault-meta-note" hidden></div>
@@ -606,7 +614,7 @@
               <article id="vaultGrowthCard" class="bakery-card chart-card">
                 <div>
                   <h3 id="vaultGrowthTitle" class="chart-title">Monthly Revenue Growth (Apr &ndash; Oct)</h3>
-                  <p class="chart-subtitle">Normalized from Revenue Recap tab for charting (raw sheet values shown in table below)</p>
+                  <p class="chart-subtitle">Click any month bar or label to inspect its revenue, cost &amp; profit split &bull; Normalized from Revenue Recap tab (raw sheet values in table below)</p>
                 </div>
                 <div class="chart-canvas-wrap is-tall">
                   <canvas
