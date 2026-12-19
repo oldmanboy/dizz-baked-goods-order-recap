@@ -9,12 +9,19 @@
 - [ ] Optional: Replace shared passcodes with Google Sign-In / Cloudflare Access for per-user audit trails
 
 ### Bugs & Tech Debt
-- [ ] Sync fixed unified `apps-script/Code.gs` (including `hasDailyOrdersStatusCol_` and 16-column `readDailyOrders_`) back to `oldmanboy/dizz-baked-goods-production-planner`
+- [x] Sync fixed unified `apps-script/Code.gs` (including `hasDailyOrdersStatusCol_` and 16-column `readDailyOrders_`) back to `oldmanboy/dizz-baked-goods-production-planner` (`df93d3c`)
 
 ### Chore & Docs
 - [x] Port `.agents/rules/progress-governance.md` and initialize `PROGRESS.md` from `dizz-baked-goods-production-planner` (`0eeb632`)
 
 ## Session Log
+### 2026-12-19 — [FIX] Sync unified Code.gs into production planner repo
+- **Conversation:** [Add Column P Status & unify Code.gs](conversation://v1/default/jetski_remote_agents_3p_devbox/85def842-94bf-48a6-8e4b-31acbc2ae646)
+- **Files / Trackers Updated:** `PROGRESS.md` (and `apps-script/Code.gs` + `PROGRESS.md` in `oldmanboy/dizz-baked-goods-production-planner`)
+- **Achieved:** Attached `oldmanboy/dizz-baked-goods-production-planner` to the project resources, synced unified `apps-script/Code.gs` (`df93d3c`) matching `9c95b34` in `order-recap`, and updated `PROGRESS.md` in both repositories.
+- **Still Missing:** User needs to paste `apps-script/Code.gs` into the live Google Sheet Apps Script editor and re-deploy a new Web App version.
+- **Next Suggested Action:** Re-deploy `apps-script/Code.gs` in Google Apps Script, then test submitting a new order (confirming Column P defaults to `Queue`) and syncing in Production Planner.
+
 ### 2026-12-17 — [FEAT] Add Column P Status to live Sheet & unify Apps Script bridge
 - **Conversation:** [Add Column P Status & unify Code.gs](conversation://v1/default/jetski_remote_agents_3p_devbox/85def842-94bf-48a6-8e4b-31acbc2ae646)
 - **Files / Trackers Updated:** `apps-script/Code.gs`, `PROGRESS.md`, live Google Sheet (`Daily Orders!P1:P1953`)
